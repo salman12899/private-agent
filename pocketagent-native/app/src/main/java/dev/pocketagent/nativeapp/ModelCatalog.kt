@@ -13,8 +13,8 @@ object ModelCatalog {
     val models = listOf(
         ModelOption(
             "Qwen3 0.6B", "Qwen", "~484 MB", "Best starting point for a phone",
-            "Qwen3-0.6B-Q4_K_M.gguf",
-            "https://huggingface.co/tensorblock/Qwen_Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf"
+            "qwen3-0.6b-q4_k_m.gguf",
+            "https://huggingface.co/Antigma/Qwen3-0.6B-GGUF/resolve/main/qwen3-0.6b-q4_k_m.gguf"
         ),
         ModelOption(
             "Qwen2.5 1.5B Instruct", "Qwen", "~1.12 GB", "More capable; needs more memory",
