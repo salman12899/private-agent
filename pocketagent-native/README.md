@@ -1,1 +1,40 @@
-# PocketAgent Native (Kotlin)\n\nStandalone native Android project in pocketagent-native/. It does not replace the original project.\n\n## Included in this branch\n\n- Redesigned native screen with a compact side menu.\n- Model library with Qwen3 0.6B, Qwen2.5 1.5B, Llama 3.2 1B, and Llama 3.1 8B GGUF downloads.\n- Custom HTTPS direct-link downloader for other single-file GGUF models.\n- Confirmation before every download; files are stored in the app's private external-files model folder.\n- Model selection for files that have finished downloading.\n- Manually started/stopped LAN listener on port 8080, protected by a generated bearer token.\n- GET /status endpoint. The chat endpoint deliberately reports that inference is unavailable until a runtime is installed.\n- Existing explicit, user-enabled accessibility screen reader foundation.\n\n## Important limitation\n\nThis revision adds model downloads and selection, not model inference. A GGUF file is only the model weights; it cannot generate replies without an inference engine. The llama.cpp Android native runtime, tokenizer/chat-template integration, and streaming token UI are not included yet. The chat screen therefore explains that it cannot answer instead of pretending to run a model.\n\nThe LAN server is a status/API scaffold, not an AI inference server. It only runs after the user starts it in the app. Keep its bearer token private and use it on a trusted network.\n\nThe Llama 3.1 8B Q4 download is about 4.9 GB. It may be too large for available storage or practical phone memory. Check free space before downloading. Model downloads are separate from the APK; the APK should not be inflated by bundling model weights.\n\n## Build\n\n```sh\ncd pocketagent-native\ngradle --no-daemon :app:assembleDebug\n```\n\nAPK output: app/build/outputs/apk/debug/app-debug.apk\n\nThis branch has not yet been built or tested on a physical phone. Review the Android build output before installing.\n
+# PocketAgent Native (Kotlin)
+
+Native Android app for running downloaded GGUF language models locally.
+
+## Features
+
+- Native chat interface with saved conversation history.
+- On-device inference through the CPU build of llama.cpp (arm64-v8a).
+- GGUF model downloads for Qwen and Llama, plus custom HTTPS model links.
+- Model files stay separate from the APK in the app's private model folder.
+- Manual LAN status server on port 8080 with a generated bearer token.
+- Explicit, user-enabled accessibility screen reader foundation.
+
+## Offline AI chat
+
+Download a compatible GGUF model, select it in **AI model library**, then return to Chat and send a message. The model is loaded on the phone and generates the answer locally. After the model has been downloaded, inference does not require an API key or an internet connection. Chat history is stored locally and supplied as context for subsequent messages.
+
+The current native integration targets arm64-v8a and uses CPU inference. Start with a small quantized model such as Qwen3 0.6B Q4_K_M. Larger models require substantially more memory and may fail to load on a phone. The app limits generation to 256 tokens per reply and uses a 4096-token context.
+
+The LAN status server is still a separate status/API scaffold; its chat endpoint is not yet connected to the local inference engine.
+
+## Build
+
+Requirements: Android SDK, Android NDK, CMake 3.22.1, Git, and a working Gradle installation. The first native build fetches the pinned llama.cpp source tag from GitHub, so the first build needs internet access. Subsequent model inference itself is offline.
+
+```sh
+cd pocketagent-native
+gradle --no-daemon --max-workers=1 :app:assembleDebug
+```
+
+APK output: `app/build/outputs/apk/debug/app-debug.apk`.
+
+Install on an arm64 Android device:
+
+```sh
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell monkey -p dev.pocketagent.nativeapp 1
+```
+
+This integration has been added to the source branch but still needs a successful native build and physical-device test. Review build output before installing.
