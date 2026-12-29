@@ -4,12 +4,25 @@
 #include <algorithm>
 #include <mutex>
 #include <string>
+#include <thread>
+#include <codecvt>
+#include <locale>
 #include <vector>
 
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "PocketAgent", __VA_ARGS__)
 
 static llama_model * g_model = nullptr;
 static std::mutex g_mutex;
+
+static jstring toJavaString(JNIEnv * env, const std::string & value) {
+    try {
+        std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> converter;
+        std::u16string utf16 = converter.from_bytes(value);
+        return env->NewString(reinterpret_cast<const jchar *>(utf16.data()), (jsize)utf16.size());
+    } catch (...) {
+        return env->NewStringUTF("ERROR: The model returned text with an invalid character sequence.");
+    }
+}
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_pocketagent_nativeapp_LocalInference_nativeLoad(JNIEnv * env, jobject, jstring jpath) {
@@ -90,5 +103,5 @@ Java_dev_pocketagent_nativeapp_LocalInference_nativeGenerate(JNIEnv * env, jobje
     llama_free(ctx);
     if (failed) return env->NewStringUTF("ERROR: Model decoding failed. Try reselecting the model or using a smaller model.");
     if (output.empty()) return env->NewStringUTF("ERROR: The model returned no text. Try another GGUF model.");
-    return env->NewStringUTF(output.c_str());
+    return toJavaString(env, output);
 }
