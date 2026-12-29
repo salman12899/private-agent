@@ -43,8 +43,8 @@ class MainActivity : Activity() {
 
     private fun sideMenu() {
         AlertDialog.Builder(this).setTitle("PocketAgent")
-            .setItems(arrayOf("Chat", "AI model library", "Local server", "Screen access", "About")) { _, n ->
-                when (n) { 0 -> chat(); 1 -> models(); 2 -> server(); 3 -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); else -> about() }
+            .setItems(arrayOf("Chat", "AI model library", "Local server", "Screen access", "Download diagnostics", "About")) { _, n ->
+                when (n) { 0 -> chat(); 1 -> models(); 2 -> server(); 3 -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); 4 -> diagnosticsScreen(); else -> about() }
             }.show()
     }
 
@@ -131,6 +131,18 @@ class MainActivity : Activity() {
         } catch (e: Exception) { Toast.makeText(this, "Download failed: ${e.message}", Toast.LENGTH_LONG).show() }
     }
 
+
+
+    private fun diagnosticsScreen() {
+        body.removeAllViews()
+        body.addView(txt("Download diagnostics", 22f, ink, true))
+        body.addView(card {
+            addView(txt(downloadDiagnostics(), 13f, ink))
+            addView(btn("Refresh", purple) { diagnosticsScreen() })
+            addView(btn("Import downloaded .gguf file", ink) { importModelFile() })
+        })
+        body.addView(txt("If the error is an HTTP response or redirect, use the browser option in AI model library. After the browser finishes, return here and import the .gguf file.", 13f, grey))
+    }
 
     private fun openInBrowser(url: String) {
         try {
