@@ -82,12 +82,13 @@ class MainActivity : Activity() {
                 history.append("\nYou: " + message + "\nPocketAgent: Loading model / generating locally…\n")
                 prefs.edit().putString("chat_history", history.text.toString()).apply()
                 input.text.clear()
+                val promptText = history.text.toString().takeLast(12000)
                 activeSendButton?.isEnabled = false
                 scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
                 Thread {
                     val result = try {
                         val loadError = LocalInference.loadModel(modelFile.absolutePath)
-                        if (loadError.isNotEmpty()) loadError else LocalInference.generate(history.text.toString().takeLast(12000), 256)
+                        if (loadError.isNotEmpty()) loadError else LocalInference.generate(promptText, 256)
                     } catch (e: Throwable) {
                         "ERROR: " + e.javaClass.simpleName + ": " + (e.message ?: "Local inference failed")
                     }
@@ -288,7 +289,7 @@ class MainActivity : Activity() {
                 else try {
                     val token = PocketLocalServer.start()
                     AlertDialog.Builder(this@MainActivity).setTitle("Server started")
-                        .setMessage("Port: 8080\nBearer token (keep private):\n$token\n\nThe chat endpoint remains unavailable until the inference engine is added.")
+                        .setMessage("Port: 8080\nBearer token (keep private):\n$token\n\nThe LAN chat endpoint is not connected to the on-device inference engine yet.")
                         .setPositiveButton("OK", null).show(); server()
                 } catch (e: Exception) { Toast.makeText(this@MainActivity, "Could not start: ${e.message}", Toast.LENGTH_LONG).show() }
             })
@@ -297,7 +298,7 @@ class MainActivity : Activity() {
 
     private fun about() {
         AlertDialog.Builder(this).setTitle("About PocketAgent")
-            .setMessage("This build includes the redesigned interface, a Qwen/Llama GGUF downloader, custom HTTPS GGUF downloads, explicit screen reading, and a manually controlled authenticated LAN status server. The llama.cpp inference runtime is not bundled yet. A downloaded model file cannot generate replies until that runtime is integrated.")
+            .setMessage("This build uses llama.cpp for on-device GGUF inference. After a model is downloaded and selected, chat generation runs locally on the phone without an API key or internet connection. Model weights remain separate from the APK. CPU inference is enabled for arm64-v8a.")
             .setPositiveButton("OK", null).show()
     }
 
