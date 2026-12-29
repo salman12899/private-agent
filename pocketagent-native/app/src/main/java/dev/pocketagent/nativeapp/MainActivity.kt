@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.StatFs
 import android.provider.Settings
 import android.content.Intent
 import android.view.Gravity
@@ -70,7 +71,13 @@ class MainActivity : Activity() {
     private fun models() {
         body.removeAllViews()
         body.addView(txt("AI model library", 22f, ink, true))
-        body.addView(txt("Choose a model and confirm before downloading. GGUF files are stored privately inside the app.", 13f, grey))
+        body.addView(txt("Choose a model. If Download Manager fails, use the browser button, download the file, then import the .gguf here.", 13f, grey))
+        body.addView(card {
+            addView(txt("Download diagnostics", 16f, ink, true))
+            addView(txt(downloadDiagnostics(), 12f, grey))
+            addView(btn("Refresh diagnostics", ink) { models() })
+            addView(btn("Import downloaded .gguf file", purple) { importModelFile() })
+        })
         val scroll = ScrollView(this); val list = LinearLayout(this).apply { orientation = 1 }
         ModelCatalog.models.forEach { m ->
             list.addView(card {
@@ -80,6 +87,7 @@ class MainActivity : Activity() {
                     if (file.exists()) { prefs.edit().putString("selected_model", m.fileName).apply(); Toast.makeText(this@MainActivity, "Selected ${m.name}", Toast.LENGTH_SHORT).show(); refresh() }
                     else confirmDownload(m.name, m.fileName, m.url, m.size)
                 })
+                addView(btn("Open model link in browser", ink) { openInBrowser(m.url) })
             })
         }
         list.addView(card {
@@ -121,6 +129,99 @@ class MainActivity : Activity() {
             prefs.edit().putLong("last_download_id", downloadId).putString("last_download_name", name).apply()
             Toast.makeText(this, "Download queued. Keep Wi-Fi connected and check the Download Manager notification.", Toast.LENGTH_LONG).show()
         } catch (e: Exception) { Toast.makeText(this, "Download failed: ${e.message}", Toast.LENGTH_LONG).show() }
+    }
+
+
+    private fun openInBrowser(url: String) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
+            startActivity(Intent.createChooser(intent, "Download model with browser"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "No browser found: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun importModelFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        try { startActivityForResult(intent, 4107) }
+        catch (e: Exception) { Toast.makeText(this, "Could not open file picker: ${e.message}", Toast.LENGTH_LONG).show() }
+    }
+
+    @Deprecated("Platform document picker")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 4107 || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        try {
+            val displayName = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            } ?: "imported-model.gguf"
+            require(displayName.endsWith(".gguf", true)) { "Choose a .gguf model file." }
+            val dir = File(getExternalFilesDir("models"), "").apply { mkdirs() }
+            val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val target = File(dir, safeName)
+            contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            } ?: error("Android could not open the selected file.")
+            prefs.edit().putString("selected_model", safeName).apply()
+            Toast.makeText(this, "Imported $safeName", Toast.LENGTH_LONG).show()
+            models()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Import failed: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun downloadDiagnostics(): String {
+        val freeBytes = try { StatFs(filesDir.absolutePath).availableBytes } catch (_: Exception) { -1L }
+        val freeText = if (freeBytes >= 0) String.format("%.2f GB", freeBytes / 1_000_000_000.0) else "unavailable"
+        val id = prefs.getLong("last_download_id", -1L)
+        val name = prefs.getString("last_download_name", "unknown") ?: "unknown"
+        if (id < 0) return "Last download: none recorded.\nAvailable app storage: $freeText"
+        return try {
+            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            manager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
+                if (!cursor.moveToFirst()) return "Download record not found (ID $id).\nFile: $name\nAvailable app storage: $freeText"
+                val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                val got = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                val progress = if (total > 0) "${got / 1000000} / ${total / 1000000} MB" else "${got / 1000000} MB downloaded"
+                val state = when (status) {
+                    DownloadManager.STATUS_PENDING -> "Pending"
+                    DownloadManager.STATUS_RUNNING -> "Running"
+                    DownloadManager.STATUS_PAUSED -> "Paused: ${pauseReason(reason)}"
+                    DownloadManager.STATUS_SUCCESSFUL -> "Successful"
+                    DownloadManager.STATUS_FAILED -> "FAILED: ${failureReason(reason)} (code $reason)"
+                    else -> "Unknown status $status, reason $reason"
+                }
+                "File: $name\nStatus: $state\nProgress: $progress\nAvailable app storage: $freeText"
+            }
+        } catch (e: Exception) {
+            "Could not read Download Manager: ${e.javaClass.simpleName}: ${e.message}\nAvailable app storage: $freeText"
+        }
+    }
+
+    private fun failureReason(reason: Int): String = when (reason) {
+        DownloadManager.ERROR_CANNOT_RESUME -> "Cannot resume; retry"
+        DownloadManager.ERROR_DEVICE_NOT_FOUND -> "Storage destination unavailable"
+        DownloadManager.ERROR_FILE_ALREADY_EXISTS -> "File already exists"
+        DownloadManager.ERROR_FILE_ERROR -> "Storage/file write error"
+        DownloadManager.ERROR_HTTP_DATA_ERROR -> "Network data error"
+        DownloadManager.ERROR_INSUFFICIENT_SPACE -> "Not enough storage"
+        DownloadManager.ERROR_TOO_MANY_REDIRECTS -> "Too many redirects from host"
+        DownloadManager.ERROR_UNHANDLED_HTTP_CODE -> "Unsupported HTTP response from host"
+        DownloadManager.ERROR_UNKNOWN -> "Unknown Download Manager error"
+        else -> "Download Manager error"
+    }
+
+    private fun pauseReason(reason: Int): String = when (reason) {
+        DownloadManager.PAUSED_WAITING_FOR_NETWORK -> "waiting for network"
+        DownloadManager.PAUSED_WAITING_TO_RETRY -> "waiting to retry"
+        DownloadManager.PAUSED_QUEUED_FOR_WIFI -> "queued for Wi-Fi"
+        else -> "reason $reason"
     }
 
     private fun server() {
