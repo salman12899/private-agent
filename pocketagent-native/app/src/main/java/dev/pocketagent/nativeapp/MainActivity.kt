@@ -50,23 +50,63 @@ class MainActivity : Activity() {
 
     private fun chat() {
         body.removeAllViews()
-        body.addView(card { addView(txt("Your private AI space", 20f, ink, true)); addView(txt("Download a model from the menu to get started.", 13f, grey)); addView(txt(selectedText(), 12f, purple, true)) })
+        body.addView(card {
+            addView(txt("Your private AI space", 20f, ink, true))
+            addView(txt("Runs the selected GGUF model locally on this phone. Once downloaded, chatting does not need internet.", 13f, grey))
+            addView(txt(selectedText(), 12f, purple, true))
+        })
         val history = TextView(this).apply {
-            text = prefs.getString("chat_history", "Welcome to PocketAgent.\n\nThe model downloader and server controls are available in the side menu. The local inference engine is not included in this build yet.")
+            text = prefs.getString("chat_history", "Welcome to PocketAgent.\nSelect a downloaded model from AI model library, then send a message.\n")
             textSize = 14f; setTextColor(ink); setPadding(d(14), d(12), d(14), d(12)); setTextIsSelectable(true)
         }
-        val scroll = ScrollView(this).apply { addView(history); layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }; body.addView(scroll)
-        val input = EditText(this).apply { hint = "Write a message…"; minLines = 1; maxLines = 4; textSize = 14f; background = round(Color.WHITE, 14); setPadding(d(12), d(10), d(12), d(10)) }
+        val scroll = ScrollView(this).apply { addView(history); layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }
+        body.addView(scroll)
+        val input = EditText(this).apply {
+            hint = "Message your local AI…"; minLines = 1; maxLines = 4; textSize = 14f
+            background = round(Color.WHITE, 14); setPadding(d(12), d(10), d(12), d(10))
+        }
         body.addView(input)
-        body.addView(btn("Send", purple) {
-            val m = input.text.toString().trim()
-            if (m.isNotEmpty()) {
-                history.append("\n\nYou: $m\nPocketAgent: Message received. The local inference engine is not installed yet, so no AI response can be generated in this build.\n")
-                prefs.edit().putString("chat_history", history.text.toString()).apply(); input.text.clear(); scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+        val sendButton = btn("Send to local AI", purple) {
+            val message = input.text.toString().trim()
+            if (message.isNotEmpty()) {
+                val selected = prefs.getString("selected_model", null)
+                if (selected.isNullOrBlank()) {
+                    Toast.makeText(this@MainActivity, "Choose a downloaded model in AI model library first.", Toast.LENGTH_LONG).show()
+                    return@btn
+                }
+                val modelFile = File(getExternalFilesDir("models"), selected)
+                if (!modelFile.isFile || modelFile.length() < 1024L * 1024L) {
+                    Toast.makeText(this@MainActivity, "The selected model file is missing or incomplete.", Toast.LENGTH_LONG).show()
+                    return@btn
+                }
+                history.append("\nYou: " + message + "\nPocketAgent: Loading model / generating locally…\n")
+                prefs.edit().putString("chat_history", history.text.toString()).apply()
+                input.text.clear()
+                activeSendButton?.isEnabled = false
+                scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+                Thread {
+                    val result = try {
+                        val loadError = LocalInference.loadModel(modelFile.absolutePath)
+                        if (loadError.isNotEmpty()) loadError else LocalInference.generate(history.text.toString().takeLast(12000), 256)
+                    } catch (e: Throwable) {
+                        "ERROR: " + e.javaClass.simpleName + ": " + (e.message ?: "Local inference failed")
+                    }
+                    runOnUiThread {
+                        val current = history.text.toString().replace("PocketAgent: Loading model / generating locally…\n", "")
+                        history.text = current + "PocketAgent: " + result + "\n"
+                        prefs.edit().putString("chat_history", history.text.toString()).apply()
+                        activeSendButton?.isEnabled = true
+                        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+                    }
+                }.start()
             }
-        })
+        }
+        activeSendButton = sendButton
+        body.addView(sendButton)
         refresh()
     }
+
+    private var activeSendButton: Button? = null
 
     private fun models() {
         body.removeAllViews()
