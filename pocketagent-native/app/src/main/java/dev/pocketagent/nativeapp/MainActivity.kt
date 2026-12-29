@@ -102,13 +102,24 @@ class MainActivity : Activity() {
 
     private fun download(name: String, url: String) {
         try {
-            val req = DownloadManager.Request(Uri.parse(url)).setTitle("PocketAgent • $name")
-                .setDescription("Downloading model file")
+            val requestUri = Uri.parse(url.trim())
+            require(requestUri.scheme == "https" && !requestUri.host.isNullOrBlank()) {
+                "Model links must be valid HTTPS URLs."
+            }
+            val req = DownloadManager.Request(requestUri)
+                .setTitle("PocketAgent • $name")
+                .setDescription("Downloading GGUF model from its hosting repository")
+                .setMimeType("application/octet-stream")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setAllowedOverMetered(true).setAllowedOverRoaming(false)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(false)
+                .addRequestHeader("User-Agent", "Mozilla/5.0 (Linux; Android) PocketAgent/1.0")
+                .addRequestHeader("Accept", "application/octet-stream,*/*")
                 .setDestinationInExternalFilesDir(this, "models", name)
-            (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
-            Toast.makeText(this, "Download started. Check notifications for progress.", Toast.LENGTH_LONG).show()
+            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val downloadId = manager.enqueue(req)
+            prefs.edit().putLong("last_download_id", downloadId).putString("last_download_name", name).apply()
+            Toast.makeText(this, "Download queued. Keep Wi-Fi connected and check the Download Manager notification.", Toast.LENGTH_LONG).show()
         } catch (e: Exception) { Toast.makeText(this, "Download failed: ${e.message}", Toast.LENGTH_LONG).show() }
     }
 
