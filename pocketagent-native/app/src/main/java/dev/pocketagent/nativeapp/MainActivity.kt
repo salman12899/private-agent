@@ -348,7 +348,7 @@ class MainActivity : Activity() {
 
     private fun about() {
         AlertDialog.Builder(this).setTitle("About PocketAgent")
-            .setMessage("This build uses llama.cpp for on-device GGUF inference. After a model is downloaded and selected, chat generation runs locally on the phone without an API key or internet connection. Model weights remain separate from the APK. CPU inference is enabled for arm64-v8a.")
+            .setMessage("This build uses Google's LiteRT-LM runtime for on-device .litertlm inference. After the .litertlm model is downloaded and loaded, chat generation runs locally on the phone without an API key or internet connection. Model weights remain separate from the APK. CPU inference is enabled for arm64-v8a.")
             .setPositiveButton("OK", null).show()
     }
 
