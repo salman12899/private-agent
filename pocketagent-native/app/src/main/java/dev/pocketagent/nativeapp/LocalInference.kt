@@ -40,8 +40,10 @@ object LocalInference {
             return "LiteRT engine creation failed: ${e.javaClass.simpleName}: ${e.message ?: "No details"}"
         }
 
+        var initialized = false
         try {
             candidate.initialize()
+            initialized = true
             val chat = candidate.createConversation(
                 ConversationConfig(maxOutputToken = maxOutputTokens)
             )
@@ -50,7 +52,10 @@ object LocalInference {
             loadedPath = modelFile.absolutePath
             return ""
         } catch (e: Throwable) {
-            // Do not call close() on an Engine whose initialize() failed.
+            // LiteRT requires closing an engine only if initialize() completed.
+            if (initialized) {
+                try { candidate.close() } catch (_: Throwable) {}
+            }
             return "LiteRT model loading failed: ${e.javaClass.simpleName}: ${e.message ?: "No details"}"
         }
     }
