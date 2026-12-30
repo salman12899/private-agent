@@ -4,6 +4,8 @@ object LocalInference {
     init { System.loadLibrary("pocketllama") }
     @Volatile private var loadedPath: String? = null
 
+    @Synchronized fun isLoaded(path: String): Boolean = loadedPath == path
+
     @Synchronized fun loadModel(path: String): String {
         if (loadedPath == path) return ""
         val error = nativeLoad(path)
