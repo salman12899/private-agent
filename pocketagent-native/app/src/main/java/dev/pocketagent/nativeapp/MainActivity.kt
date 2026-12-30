@@ -91,7 +91,7 @@ class MainActivity : Activity() {
                 scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
                 Thread {
                     val result = try {
-                        val loadError = LocalInference.loadModel(modelFile.absolutePath)
+                        val loadError = LocalInference.loadModel(modelFile.absolutePath, cacheDir.absolutePath, 256)
                         if (loadError.isNotEmpty()) loadError else LocalInference.generate(promptText, 256)
                     } catch (e: Throwable) {
                         "ERROR: " + e.javaClass.simpleName + ": " + (e.message ?: "Local inference failed")
