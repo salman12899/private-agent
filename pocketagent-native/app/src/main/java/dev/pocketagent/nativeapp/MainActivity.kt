@@ -86,7 +86,7 @@ class MainActivity : Activity() {
                 history.append("\nYou: " + message + "\nPocketAgent: Generating locally…\n")
                 prefs.edit().putString("chat_history", history.text.toString()).apply()
                 input.text.clear()
-                val promptText = history.text.toString().takeLast(12000)
+                val promptText = message
                 activeSendButton?.isEnabled = false
                 scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
                 Thread {
@@ -129,7 +129,7 @@ class MainActivity : Activity() {
         Toast.makeText(this, "Loading $modelName into phone memory…", Toast.LENGTH_LONG).show()
         Thread {
             val result = try {
-                LocalInference.loadModel(file.absolutePath)
+                LocalInference.loadModel(file.absolutePath, cacheDir.absolutePath, 256)
             } catch (e: Throwable) {
                 "ERROR: ${e.javaClass.simpleName}: ${e.message ?: "Native inference library could not load"}"
             }
@@ -154,12 +154,12 @@ class MainActivity : Activity() {
     private fun models() {
         body.removeAllViews()
         body.addView(txt("AI model library", 22f, ink, true))
-        body.addView(txt("Choose a model. If Download Manager fails, use the browser button, download the file, then import the .gguf here.", 13f, grey))
+        body.addView(txt("Choose a model. If Download Manager fails, use the browser button, download the file, then import the .litertlm here.", 13f, grey))
         body.addView(card {
             addView(txt("Download diagnostics", 16f, ink, true))
             addView(txt(downloadDiagnostics(), 12f, grey))
             addView(btn("Refresh diagnostics", ink) { models() })
-            addView(btn("Import downloaded .gguf file", purple) { importModelFile() })
+            addView(btn("Import downloaded .litertlm file", purple) { importModelFile() })
         })
         val scroll = ScrollView(this); val list = LinearLayout(this).apply { orientation = 1 }
         ModelCatalog.models.forEach { m ->
@@ -182,11 +182,11 @@ class MainActivity : Activity() {
             })
         }
         list.addView(card {
-            addView(txt("Custom GGUF", 17f, ink, true)); addView(txt("Paste a direct HTTPS link to a .gguf file.", 12f, grey))
-            val link = EditText(this@MainActivity).apply { hint = "https://…/model.gguf"; textSize = 12f; setSingleLine(true) }; addView(link)
+            addView(txt("Custom GGUF", 17f, ink, true)); addView(txt("Paste a direct HTTPS link to a .litertlm file.", 12f, grey))
+            val link = EditText(this@MainActivity).apply { hint = "https://…/model.litertlm"; textSize = 12f; setSingleLine(true) }; addView(link)
             addView(btn("Review download", ink) {
                 val url = link.text.toString().trim(); val name = Uri.parse(url).lastPathSegment.orEmpty()
-                if (!url.startsWith("https://") || !name.endsWith(".gguf", true) || name.contains("..")) Toast.makeText(this@MainActivity, "Enter a valid HTTPS link ending in .gguf", Toast.LENGTH_LONG).show()
+                if (!url.startsWith("https://") || !name.endsWith(".litertlm", true) || name.contains("..")) Toast.makeText(this@MainActivity, "Enter a valid HTTPS link ending in .litertlm", Toast.LENGTH_LONG).show()
                 else confirmDownload("Custom model", name, url, "Unknown")
             })
         })
@@ -230,9 +230,9 @@ class MainActivity : Activity() {
         body.addView(card {
             addView(txt(downloadDiagnostics(), 13f, ink))
             addView(btn("Refresh", purple) { diagnosticsScreen() })
-            addView(btn("Import downloaded .gguf file", ink) { importModelFile() })
+            addView(btn("Import downloaded .litertlm file", ink) { importModelFile() })
         })
-        body.addView(txt("If the error is an HTTP response or redirect, use the browser option in AI model library. After the browser finishes, return here and import the .gguf file.", 13f, grey))
+        body.addView(txt("If the error is an HTTP response or redirect, use the browser option in AI model library. After the browser finishes, return here and import the .litertlm file.", 13f, grey))
     }
 
     private fun openInBrowser(url: String) {
@@ -261,8 +261,8 @@ class MainActivity : Activity() {
         try {
             val displayName = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0) else null
-            } ?: "imported-model.gguf"
-            require(displayName.endsWith(".gguf", true)) { "Choose a .gguf model file." }
+            } ?: "imported-model.litertlm"
+            require(displayName.endsWith(".litertlm", true)) { "Choose a .litertlm model file. GGUF files are not supported by this runtime." }
             val dir = File(getExternalFilesDir("models"), "").apply { mkdirs() }
             val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_")
             val target = File(dir, safeName)
