@@ -146,7 +146,6 @@ class MainActivity : Activity() {
                         .setMessage(result + "\n\nCheck that the GGUF download is complete, that this model is supported, and that enough memory is available. Try Qwen3 0.6B if a larger model fails.")
                         .setPositiveButton("OK", null).show()
                 }
-                if (body.childCount > 0) models()
                 refresh()
             }
         }.start()
@@ -359,9 +358,12 @@ class MainActivity : Activity() {
     }
     private fun refresh() {
         if (!::status.isInitialized) return
+        val selected = prefs.getString("selected_model", null)
+        val selectedFile = selected?.let { File(getExternalFilesDir("models"), it) }
         status.text = when {
             PocketLocalServer.isRunning() -> "SERVER ON  •  PORT 8080"
-            prefs.getString("selected_model", null) != null -> "MODEL SELECTED  •  INFERENCE ENGINE NOT INSTALLED"
+            selectedFile != null && selectedFile.isFile && LocalInference.isLoaded(selectedFile.absolutePath) -> "MODEL LOADED  •  OFFLINE AI READY"
+            selectedFile != null && selectedFile.isFile -> "MODEL DOWNLOADED  •  TAP LOAD MODEL IN LIBRARY"
             else -> "READY TO SET UP  •  OPEN THE MENU"
         }
     }
